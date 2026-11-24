@@ -42,8 +42,8 @@ Read these only when the task requires them:
 
 ## Rule priority
 
-1. Current user instruction
-2. Hard safety/security/boundary constraints
+1. Application/platform rules and hard safety/security/boundary constraints
+2. Current user instruction
 3. Project truth docs
 4. `.vibe/kernel/*.md`
 5. General best practices
