@@ -107,4 +107,8 @@ release-push:
 	version="$$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"; \
 	tag="v$$version"; \
 	git rev-parse -q --verify "refs/tags/$$tag" >/dev/null || { echo "ERROR: missing $$tag. Run make release." >&2; exit 1; }; \
-	git push origin main --follow-tags
+	test -z "$$(git status --porcelain)" || { echo "ERROR: release push requires a clean worktree and index." >&2; exit 1; }; \
+	test "$$(git cat-file -t "refs/tags/$$tag")" = tag || { echo "ERROR: $$tag must be annotated." >&2; exit 1; }; \
+	test "$$(git rev-parse HEAD)" = "$$(git rev-parse "refs/tags/$$tag^{commit}")" || { echo "ERROR: $$tag must point to HEAD." >&2; exit 1; }; \
+	git push --no-follow-tags origin refs/heads/main:refs/heads/main; \
+	git push --no-follow-tags origin "refs/tags/$$tag:refs/tags/$$tag"
