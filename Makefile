@@ -7,7 +7,7 @@ X_CLI_BIN_DIR := $(X_CLI_HOME)/bin
 GTD_CONFIG_DIR := $(HOME)/.toolbelt/gtd
 GTD_CONFIG_FILE := $(GTD_CONFIG_DIR)/config.toml
 CONSTRUCTION_SIDE := $(HOME)/construction_side
-CARGO_TARGET_DIR := $(CONSTRUCTION_SIDE)/$(PROJECT_NAME)/target
+CARGO_TARGET_DIR ?= $(CONSTRUCTION_SIDE)/$(PROJECT_NAME)/target
 export CARGO_TARGET_DIR
 
 cargo-target-dir:

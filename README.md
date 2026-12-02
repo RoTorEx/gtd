@@ -146,6 +146,12 @@ make version
 `make check` verifies formatting, lint, tests, and compilation without rewriting
 source files. Use `make fmt` explicitly to format.
 
+In `~/Documents/WorkSpace/Development/personal/workflows/gtd`, Cargo, Make and
+rust-analyzer put build artifacts in `~/construction_side/gtd/target`. Cargo
+resolves the checked-in path relative to the project root. For a checkout at
+another depth, set `CARGO_TARGET_DIR` in your shell and IDE environment before
+building, for example `export CARGO_TARGET_DIR="$HOME/construction_side/gtd/target"`.
+
 ## Docs map
 
 - `AGENTS.md` — agent router.
