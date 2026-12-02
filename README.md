@@ -146,6 +146,12 @@ make version
 `make check` verifies formatting, lint, tests, and compilation without rewriting
 source files. Use `make fmt` explicitly to format.
 
+In the registered `~/Documents/WorkSpace/Development/personal/projects/dev-tools/gtd`
+checkout, direct Cargo, Cargo-based editor checks, and Make all place build
+products in `~/construction_side/gtd/target`, outside the Google Drive sync tree.
+For a differently located clone, use Make or set `CARGO_TARGET_DIR` to an external
+directory in the environment that launches Cargo or the editor.
+
 The repository keeps a local copy of its agent workflow kernel. Maintainers can
 refresh it with:
 
