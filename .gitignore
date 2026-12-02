@@ -37,9 +37,6 @@ temp/
 # Local generated junk
 *.local
 
-# Vibecoding Kernel source pointer (local machine path; must not be committed)
-.vibe/KERNEL_SOURCE
-
 
 # Added by cargo
 

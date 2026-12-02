@@ -1,37 +1,13 @@
 # AGENTS.md
 
-This project uses local copies of the Vibecoding Kernel instructions under `.vibe/kernel/`.
-
 This file should be a router, not an encyclopedia.
-
-Do not read the parent kernel repo outside this repository during normal work.
-
-## Kernel routing
-
-<!-- VIBE:KERNEL_ROUTING_START -->
-
-This project uses committed local copies of the Vibecoding Kernel.
-
-- Always read `.vibe/kernel/OPERATING.md` and choose its maintenance, operation,
-  or audit mode before normal project work.
-- For version, tag, publish, or release work, also read
-  `.vibe/kernel/RELEASE.md`.
-- For user corrections, instruction conflicts, reusable agent-workflow lessons,
-  kernel proposals, or a newly pulled kernel version, also read
-  `.vibe/kernel/EVOLUTION.md`.
-- For product behavior or domain logic, read `BUSINESS.md` and only the relevant
-  module from `business/*`.
-- Do not edit `.vibe/kernel/*` manually or read the parent kernel during normal
-  work. Refresh the local copy with `make vibe-pull`.
-- When a reusable workflow improvement belongs in the parent, run
-  `make vibe-propose`; it appends a reviewable proposal without changing rules.
-
-<!-- VIBE:KERNEL_ROUTING_END -->
 
 ## Local routing
 
 Read these only when the task requires them:
 
+- Read `BUSINESS.md` for product behavior and domain logic, along with any relevant
+  domain module in `business/`.
 - `CHANGELOG.md` — release progress (update on releases).
 - `README.md` — quickstart, docs map, current product surface.
 - `docs/architecture/*` — design truth (agents choose scope; keep schemas/diagrams/relationships up to date).
@@ -45,5 +21,4 @@ Read these only when the task requires them:
 1. Application/platform rules and hard safety/security/boundary constraints
 2. Current user instruction
 3. Project truth docs
-4. `.vibe/kernel/*.md`
-5. General best practices
+4. General best practices

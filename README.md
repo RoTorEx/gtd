@@ -146,16 +146,6 @@ make version
 `make check` verifies formatting, lint, tests, and compilation without rewriting
 source files. Use `make fmt` explicitly to format.
 
-The repository keeps a local copy of its agent workflow kernel. Maintainers can
-refresh it with:
-
-```bash
-make vibe-kernel-set
-make vibe-pull
-```
-
-`.vibe/KERNEL_SOURCE` contains a machine-local path and is gitignored.
-
 ## Docs map
 
 - `AGENTS.md` — agent router.
@@ -163,7 +153,6 @@ make vibe-pull
 - `CHANGELOG.md` — release progress.
 - `config.example.toml` — default user configuration and available theme names.
 - `themes/*.toml` — one bundled palette and symbol definition per theme.
-- `.vibe/kernel/*.md` — committed local workflow instructions.
 - `.github/workflows/release.yml` — tagged GitHub Release publication.
 
 ## Commands
