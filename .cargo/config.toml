@@ -1,3 +1,4 @@
 [build]
-# Keep direct Cargo and IDE builds outside the Google Drive-backed checkout.
-target-dir = "/Users/alex/construction_side/gtd/target"
+# The registered WorkSpace checkout is seven directories below the developer's home.
+# Cargo resolves this path from the repository root. CARGO_TARGET_DIR overrides it.
+target-dir = "../../../../../../../construction_side/gtd/target"

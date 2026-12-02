@@ -4,6 +4,7 @@ Tracks real product and release progress.
 
 ## [Unreleased]
 
+- Resolve the external target directory for Cargo and editor checks without a developer-specific home path.
 - Add GitHub-hosted Linux formatting, lint, test and build checks while preserving public access and macOS releases.
 
 ## [0.2.17] - 2026-10-31
