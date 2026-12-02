@@ -150,17 +150,11 @@ In the registered `~/Documents/WorkSpace/Development/personal/projects/dev-tools
 checkout, direct Cargo, Cargo-based editor checks, and Make all place build
 products in `~/construction_side/gtd/target`, outside the Google Drive sync tree.
 For a differently located clone, use Make or set `CARGO_TARGET_DIR` to an external
-directory in the environment that launches Cargo or the editor.
-
-The repository keeps a local copy of its agent workflow kernel. Maintainers can
-refresh it with:
+directory in the environment that launches Cargo or the editor. For example:
 
 ```bash
-make vibe-kernel-set
-make vibe-pull
+export CARGO_TARGET_DIR="$HOME/construction_side/gtd/target"
 ```
-
-`.vibe/KERNEL_SOURCE` contains a machine-local path and is gitignored.
 
 ## Docs map
 
@@ -169,7 +163,6 @@ make vibe-pull
 - `CHANGELOG.md` — release progress.
 - `config.example.toml` — default user configuration and available theme names.
 - `themes/*.toml` — one bundled palette and symbol definition per theme.
-- `.vibe/kernel/*.md` — committed local workflow instructions.
 - `.github/workflows/release.yml` — tagged GitHub Release publication.
 
 ## Commands
