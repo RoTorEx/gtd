@@ -10,11 +10,14 @@ On an Apple Silicon Mac, download `gtd-macos-aarch64.tar.gz` from
 put it somewhere on your `PATH`. Other platforms can build from source.
 
 To build from source, install a current stable Rust toolchain, clone this
-repository, and run `make install`. The binary is installed at
-`~/.toolbelt/gtd/bin/gtd`, and the installer adds that directory to your shell
+repository, and run `make install`. The public default is `~/.gtd/bin/gtd`,
+and the installer adds that directory to your shell
 profile's `PATH`.
 
-The installer also creates `~/.toolbelt/gtd/config.toml` when it does not exist
+Use `make install GTD_INSTALL_DIR="$HOME/.toolbelt/gtd"` for an existing Toolbelt
+installation. The release installer uses `--dir PATH` before `GTD_INSTALL_DIR`.
+
+The installer also creates the selected `config.toml` when it does not exist
 (or `$XDG_CONFIG_HOME/gtd/config.toml` when that variable is set). Existing
 configuration is preserved on later installs.
 

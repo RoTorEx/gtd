@@ -28,26 +28,30 @@ jobs:
       - name: Verify release version
         shell: bash
         run: |
+          number='(0|[1-9][0-9]*)'
+          tag="^v$number\.$number\.$number(-(alpha|beta|rc)\.$number)?$"
+          [[ "$GITHUB_REF_NAME" =~ $tag ]]
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
           test "$GITHUB_REF_NAME" = "v$version"
 
-      - name: Build
-        run: cargo build --release --locked --target aarch64-apple-darwin
+      - name: Build and package
+        run: make package-release DIST_DIR=dist
 
-      - name: Package
+      - name: Smoke install the package
         run: |
-          mkdir -p dist
-          cp target/aarch64-apple-darwin/release/gtd dist/gtd
-          tar -C dist -czf gtd-macos-aarch64.tar.gz gtd
-          shasum -a 256 gtd-macos-aarch64.tar.gz > gtd-macos-aarch64.tar.gz.sha256
+          install_dir="$RUNNER_TEMP/gtd install"
+          sh scripts/install.sh --dir "$install_dir" --version "$GITHUB_REF_NAME" --archive dist/gtd-macos-aarch64.tar.gz --no-path-update
+          test "$("$install_dir/bin/gtd" -V)" = "$("$install_dir/bin/gtd" --version)"
+          test -f "$install_dir/.gtd-install"
+          test -f "$install_dir/config.toml"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v6
         with:
           name: gtd-macos-aarch64.tar.gz
           path: |
-            gtd-macos-aarch64.tar.gz
-            gtd-macos-aarch64.tar.gz.sha256
+            dist/gtd-macos-aarch64.tar.gz
+            dist/gtd-macos-aarch64.tar.gz.sha256
           if-no-files-found: error
 
   publish:
@@ -56,15 +60,51 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - uses: actions/checkout@v6
+
       - uses: actions/download-artifact@v7
         with:
           path: release-assets
           pattern: gtd-*
           merge-multiple: true
 
+      - name: Include installer
+        run: cp scripts/install.sh release-assets/gtd-install.sh
+
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        with:
-          files: release-assets/*
-          fail_on_unmatched_files: true
-          generate_release_notes: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest_tag() {
+            local result
+            if result=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>&1); then
+              printf '%s\n' "$result"
+            elif [[ "$result" != *"HTTP 404"* ]]; then
+              printf '%s\n' "$result" >&2
+              return 1
+            fi
+          }
+          expected_latest=$(latest_tag)
+          prerelease=false
+          flags=(--latest)
+          case "$GITHUB_REF_NAME" in
+            *-alpha.*|*-beta.*|*-rc.*)
+              prerelease=true
+              flags=(--prerelease --latest=false)
+              ;;
+            *) expected_latest=$GITHUB_REF_NAME ;;
+          esac
+          files=(release-assets/*)
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" \
+            --verify-tag "${flags[@]}" --title "$GITHUB_REF_NAME" --generate-notes
+          test "$(gh release view "$GITHUB_REF_NAME" --json isPrerelease --jq .isPrerelease)" = "$prerelease"
+          diff -u <(printf '%s\n' "${files[@]##*/}" | sort) \
+            <(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | sort)
+          downloaded=$(mktemp -d)
+          trap 'rm -rf "$downloaded"' EXIT
+          gh release download "$GITHUB_REF_NAME" --dir "$downloaded"
+          (cd "$downloaded" && sha256sum --check gtd-macos-*.tar.gz.sha256)
+          cmp release-assets/gtd-install.sh "$downloaded/gtd-install.sh"
+          test "$(latest_tag)" = "$expected_latest"

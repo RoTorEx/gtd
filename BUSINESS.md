@@ -32,8 +32,8 @@ to the Todoist application.
    current TUI exits, so completion feels clear and reassuring. `u` undoes the
    latest completion, repeatedly in reverse order; `c` on a completed row offers
    confirmed reopening of that particular task.
-6. On Apple Silicon macOS, let the user replace the running installation with
-   the latest published GitHub Release through `gtd update`.
+6. On Apple Silicon macOS, let the user select an installation home and update
+   its command from the verified stable GitHub Release through `gtd update`.
 7. Let the user list bundled themes with `gtd themes` and atomically select one
    with `gtd theme <name>` without requiring Todoist credentials or network
    access.

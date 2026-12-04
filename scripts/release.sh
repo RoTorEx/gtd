@@ -1,145 +1,91 @@
 #!/usr/bin/env sh
 set -eu
 
-fail() {
-    echo "ERROR: $*" >&2
-    exit 1
-}
-
-usage() {
-    cat <<'EOF'
-Prepare one gtd release.
-
-Usage:
-  make release
-
-The command requires a clean main branch, fetches origin/main and tags, prompts
-for an exact MAJOR.MINOR.PATCH version, runs make check, updates Cargo.toml,
-Cargo.lock, and CHANGELOG.md, creates one release commit, and creates the matching
-annotated tag.
-
-After review, run:
-  make release-push
-EOF
-}
-
-read_version() {
-    sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1
-}
-
-validate_version() {
-    version="$1"
-    printf '%s\n' "$version" \
-        | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' \
-        || fail "version must be MAJOR.MINOR.PATCH"
-}
-
-version_is_greater() {
-    awk -v current="$1" -v target="$2" 'BEGIN {
-        split(current, c, "."); split(target, t, ".")
-        for (i = 1; i <= 3; i++) {
-            if (t[i] > c[i]) exit 0
-            if (t[i] < c[i]) exit 1
-        }
-        exit 1
-    }'
-}
-
-update_metadata() {
-    current="$1"
-    target="$2"
-    release_date="$(date +%Y-%m-%d)"
-    temp_dir="${TMPDIR:-/tmp}/gtd-release-$$"
-    mkdir -p "$temp_dir"
-
-    grep -qx '## \[Unreleased\]' CHANGELOG.md \
-        || fail "CHANGELOG.md must contain an exact ## [Unreleased] heading"
-    ! grep -Eq "^## \[$target\] - " CHANGELOG.md \
-        || fail "CHANGELOG.md already contains release $target"
-
-    awk -v current="$current" -v target="$target" '
-        !done && $0 == "version = \"" current "\"" {
-            print "version = \"" target "\""
-            done = 1
-            next
-        }
-        { print }
-        END { if (!done) exit 1 }
-    ' Cargo.toml > "$temp_dir/Cargo.toml" \
-        || fail "could not update Cargo.toml"
-
-    awk -v target="$target" '
-        $0 == "name = \"gtd\"" { package = 1 }
-        package && !done && /^version = / {
-            print "version = \"" target "\""
-            done = 1
-            package = 0
-            next
-        }
-        { print }
-        END { if (!done) exit 1 }
-    ' Cargo.lock > "$temp_dir/Cargo.lock" \
-        || fail "could not update Cargo.lock"
-
-    awk -v target="$target" -v release_date="$release_date" '
-        !done && $0 == "## [Unreleased]" {
-            print
-            print ""
-            print "## [" target "] - " release_date
-            done = 1
-            next
-        }
-        { print }
-        END { if (!done) exit 1 }
-    ' CHANGELOG.md > "$temp_dir/CHANGELOG.md" \
-        || fail "could not update CHANGELOG.md"
-
-    cp "$temp_dir/Cargo.toml" Cargo.toml
-    cp "$temp_dir/Cargo.lock" Cargo.lock
-    cp "$temp_dir/CHANGELOG.md" CHANGELOG.md
-}
-
 case "${1:-}" in
-    "") ;;
-    -h|--help)
-        usage
-        exit 0
-        ;;
-    *) fail "make release does not accept arguments" ;;
+    -h|--help) echo 'Prepare a local release with make release [VERSION=X.Y.Z[-alpha.N|-beta.N|-rc.N]].'; exit 0 ;;
 esac
+[ "$#" -eq 0 ] || { echo 'Use make release [VERSION=...]' >&2; exit 1; }
+[ "$(git branch --show-current)" = main ] || { echo 'Release requires main' >&2; exit 1; }
+[ -z "$(git status --porcelain)" ] || { echo 'Release requires a clean checkout' >&2; exit 1; }
+git fetch --no-tags origin refs/heads/main
+[ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ] || { echo 'Synchronize main with origin/main first' >&2; exit 1; }
 
-trap 'rm -rf "${TMPDIR:-/tmp}/gtd-release-$$"' EXIT HUP INT TERM
+target=${VERSION:-}
+if [ -z "$target" ]; then
+    [ -t 0 ] || { echo 'Set VERSION for a non-interactive release' >&2; exit 1; }
+    printf 'Release version (X.Y.Z, optionally -alpha.N, -beta.N or -rc.N): '
+    read -r target
+fi
+python3 - "$target" <<'PY'
+from datetime import date
+from pathlib import Path
+import re
+import subprocess
+import sys
 
-branch="$(git branch --show-current)"
-[ "$branch" = "main" ] || fail "release must run from main, not $branch"
-[ -z "$(git status --porcelain)" ] || fail "commit or remove local changes before releasing"
+number = r"(0|[1-9][0-9]*)"
+semver = re.compile(rf"{number}\.{number}\.{number}(?:-(alpha|beta|rc)\.{number})?")
 
-git fetch origin main --tags
-git merge-base --is-ancestor origin/main HEAD \
-    || fail "local main is behind or diverged from origin/main"
+def order(value):
+    match = semver.fullmatch(value)
+    if not match:
+        raise SystemExit(f"Unsupported release version: {value}")
+    major, minor, patch, channel, sequence = match.groups()
+    rank = {"alpha": 0, "beta": 1, "rc": 2, None: 3}
+    return (int(major), int(minor), int(patch), rank[channel], int(sequence or 0))
 
-current="$(read_version)"
-[ -n "$current" ] || fail "could not read version from Cargo.toml"
-printf "Current version: %s\n" "$current"
-printf "Release version (MAJOR.MINOR.PATCH): "
-read -r target
-[ -n "$target" ] || fail "release version is required"
-validate_version "$target"
-version_is_greater "$current" "$target" \
-    || fail "release version must be greater than current version $current"
+def replace_once(text, pattern, replacement):
+    result, count = re.subn(pattern, replacement, text, flags=re.MULTILINE)
+    if count != 1:
+        raise SystemExit("Expected one matching release metadata entry")
+    return result
 
-tag="v$target"
-! git rev-parse --verify "refs/tags/$tag" >/dev/null 2>&1 \
-    || fail "tag $tag already exists"
+target = sys.argv[1]
+manifest, lock, notes = map(Path, ("Cargo.toml", "Cargo.lock", "CHANGELOG.md"))
+old = {path: path.read_bytes() for path in (manifest, lock, notes)}
+manifest_text = old[manifest].decode()
+package = re.search(r"^\[package\]\n(.*?)(?=^\[|\Z)", manifest_text, re.M | re.S)
+if not package:
+    raise SystemExit("Missing Cargo package metadata")
+name = re.search(r'^name = "([^"]+)"$', package[1], re.M)[1]
+current = re.search(r'^version = "([^"]+)"$', package[1], re.M)[1]
+if order(target) <= order(current):
+    raise SystemExit(f"Version must be greater than {current}")
+tag = f"v{target}"
+ref = f"refs/tags/{tag}"
+if subprocess.run(["git", "show-ref", "--verify", "--quiet", ref]).returncode == 0:
+    raise SystemExit(f"Tag {tag} already exists")
+remote_tag = subprocess.run(["git", "ls-remote", "--exit-code", "--refs", "--tags", "origin", ref])
+if remote_tag.returncode != 2:
+    raise SystemExit(f"Tag {tag} already exists on origin" if remote_tag.returncode == 0
+                     else f"Could not verify tag {tag} is absent from origin")
 
-make check
-update_metadata "$current" "$target"
-make check
+notes_text = old[notes].decode()
+section = re.search(r"^## \[Unreleased\][ \t]*\n(.*?)(?=^## |\Z)", notes_text, re.M | re.S)
+first_heading = re.search(r"^## .+", notes_text, re.M)
+if not section or not first_heading or section.start() != first_heading.start():
+    raise SystemExit("CHANGELOG.md must begin its release sections with [Unreleased]")
+changes = re.sub(r"<!--.*?-->", "", section[1], flags=re.S)
+if not any(line.strip() and not line.lstrip().startswith("#")
+           and not re.match(r"^\s*\[[^]]+\]:", line) for line in changes.splitlines()):
+    raise SystemExit("CHANGELOG.md needs an Unreleased entry")
+if re.search(rf"^## \[{re.escape(target)}\]", notes_text, re.M):
+    raise SystemExit(f"CHANGELOG.md already has {target}")
 
-git add Cargo.toml Cargo.lock CHANGELOG.md
-git diff --cached --quiet && fail "release produced no metadata changes"
-git commit -m "build: release v$target"
-git tag -a "$tag" -m "Release $target"
-
-echo "Prepared $tag"
-echo "Run: make release-push"
+version_line = f'version = "{target}"'
+metadata = replace_once(package[1], rf'^version = "{re.escape(current)}"$', version_line)
+manifest_out = manifest_text[:package.start(1)] + metadata + manifest_text[package.end(1):]
+lock_out = replace_once(old[lock].decode(),
+    rf'^(\[\[package\]\]\nname = "{re.escape(name)}"\n)version = "{re.escape(current)}"$',
+    r"\g<1>" + version_line)
+notes_out = notes_text[:section.start(1)] + f"\n## [{target}] - {date.today().isoformat()}\n" + notes_text[section.start(1):]
+new = {manifest: manifest_out.encode(), lock: lock_out.encode(), notes: notes_out.encode()}
+for path, data in new.items():
+    path.write_bytes(data)
+subprocess.run(["make", "check"], check=True)
+PY
+git add -- Cargo.toml Cargo.lock CHANGELOG.md
+git diff --cached --check
+git commit -m "chore(release): v$target" -- Cargo.toml Cargo.lock CHANGELOG.md
+git tag -a "v$target" -m "Release $target"
+printf 'Prepared v%s. After review, run make release-push.\n' "$target"

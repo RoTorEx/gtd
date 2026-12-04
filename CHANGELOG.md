@@ -4,6 +4,9 @@ Tracks real product and release progress.
 
 ## [Unreleased]
 
+- Add a verified public installer and marked homes while retaining existing Toolbelt and theme overrides.
+- Pin the stable update, verify its version and active theme configuration, and publish verified stable and prerelease assets.
+
 - Resolve the external target directory for Cargo and editor checks without a developer-specific home path.
 - Add GitHub-hosted Linux formatting, lint, test and build checks while preserving public access and macOS releases.
 
