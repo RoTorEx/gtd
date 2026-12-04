@@ -11,17 +11,57 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tar::Archive;
 
 const APP_NAME: &str = "gtd";
-const RELEASE_BASE_URL: &str = "https://github.com/RoTorEx/gtd/releases/latest/download";
+const RELEASE_BASE_URL: &str = "https://github.com/RoTorEx/gtd/releases/download";
+const LATEST_URL: &str = "https://api.github.com/repos/RoTorEx/gtd/releases/latest";
 const MACOS_AARCH64_ASSET: &str = "gtd-macos-aarch64.tar.gz";
 
 pub async fn run() -> Result<()> {
     let asset = release_asset_for(env::consts::OS, env::consts::ARCH)
         .ok_or_else(|| anyhow::anyhow!("gtd update currently supports Apple Silicon macOS only"))?;
-    let current_exe = env::current_exe().context("cannot locate the current gtd executable")?;
+    let destination = if let Some(home) = env::var_os("GTD_HOME").filter(|home| !home.is_empty()) {
+        PathBuf::from(home).join("bin/gtd")
+    } else {
+        env::current_exe()
+            .and_then(|path| path.canonicalize())
+            .context("cannot locate the current gtd executable")?
+    };
     let temp_dir = UpdateTempDir::create()?;
-    let client = reqwest::Client::new();
+    let probe_path = temp_dir.path().join("config.toml");
+    let current_version = read_version(&destination, &probe_path)
+        .with_context(|| format!("inspect the installed command at {}", destination.display()))?;
+    let client = reqwest::Client::builder()
+        .user_agent(APP_NAME)
+        .timeout(std::time::Duration::from_secs(60))
+        .build()?;
 
-    let archive_url = format!("{RELEASE_BASE_URL}/{asset}");
+    #[derive(serde::Deserialize)]
+    struct Release {
+        tag_name: String,
+        prerelease: bool,
+    }
+    let release: Release = serde_json::from_slice(&download_bytes(&client, LATEST_URL).await?)
+        .context("invalid GitHub release metadata")?;
+    let version = release
+        .tag_name
+        .strip_prefix('v')
+        .context("invalid release tag")?;
+    let mut parts = version.split('.');
+    if release.prerelease
+        || parts.clone().count() != 3
+        || !parts.all(|part| {
+            !part.is_empty()
+                && (part.len() == 1 || !part.starts_with('0'))
+                && part.bytes().all(|digit| digit.is_ascii_digit())
+        })
+    {
+        bail!("GitHub did not return a stable release");
+    }
+    let expected_version = format!("{APP_NAME} {version}");
+    if current_version == expected_version {
+        println!("Already up to date: {current_version}");
+        return Ok(());
+    }
+    let archive_url = format!("{RELEASE_BASE_URL}/{}/{asset}", release.tag_name);
     let checksum_url = format!("{archive_url}.sha256");
     eprintln!("Downloading {archive_url}");
 
@@ -35,14 +75,24 @@ pub async fn run() -> Result<()> {
     extract_binary(&archive_bytes, &updated)?;
     set_executable(&updated)?;
 
-    let updated_version = read_version(&updated)?;
-    let current_version = format!("{APP_NAME} {}", env!("CARGO_PKG_VERSION"));
-    if updated_version == current_version {
-        println!("Already up to date: {updated_version}");
-        return Ok(());
+    let updated_version = read_version(&updated, &probe_path)?;
+    if updated_version != expected_version {
+        bail!("candidate version does not match the stable release");
+    }
+    if let Some(config) = crate::theme::config_path().filter(|path| path.exists()) {
+        fs::copy(config, &probe_path).context("could not stage the active theme configuration")?;
+        let output = Command::new(&updated)
+            .arg("themes")
+            .env("GTD_CONFIG", &probe_path)
+            .stdin(Stdio::null())
+            .output()
+            .context("could not verify the candidate configuration")?;
+        if !output.status.success() {
+            bail!("candidate could not read the active theme configuration");
+        }
     }
 
-    install_binary(&updated, &current_exe)?;
+    install_binary(&updated, &destination)?;
     println!("Updated {current_version} -> {updated_version}");
     Ok(())
 }
@@ -120,9 +170,10 @@ fn extract_binary(archive_bytes: &[u8], destination: &Path) -> Result<()> {
     Ok(())
 }
 
-fn read_version(binary: &Path) -> Result<String> {
+fn read_version(binary: &Path, probe_path: &Path) -> Result<String> {
     let output = Command::new(binary)
         .arg("-V")
+        .env("GTD_CONFIG", probe_path)
         .stdin(Stdio::null())
         .output()
         .context("cannot run the downloaded gtd binary")?;

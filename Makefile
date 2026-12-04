@@ -1,13 +1,14 @@
-.PHONY: cargo-target-dir install install-local setup-config setup-path build test lint fmt check run version release release-tag release-push
+.PHONY: cargo-target-dir install install-local setup-config setup-path build test lint fmt check run version package-release release release-tag release-push
 
 PROJECT_NAME := $(notdir $(CURDIR))
 BIN_NAME := $(PROJECT_NAME)
-X_CLI_HOME := $(HOME)/.toolbelt/$(PROJECT_NAME)
+X_CLI_HOME := $(or $(GTD_INSTALL_DIR),$(HOME)/.gtd)
 X_CLI_BIN_DIR := $(X_CLI_HOME)/bin
-GTD_CONFIG_DIR := $(HOME)/.toolbelt/gtd
-GTD_CONFIG_FILE := $(GTD_CONFIG_DIR)/config.toml
+GTD_CONFIG_DIR := $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME)/gtd,$(X_CLI_HOME))
+GTD_CONFIG_FILE := $(or $(GTD_CONFIG),$(GTD_CONFIG_DIR)/config.toml)
 CONSTRUCTION_SIDE := $(HOME)/construction_side
 CARGO_TARGET_DIR ?= $(CONSTRUCTION_SIDE)/$(PROJECT_NAME)/target
+DIST_DIR ?= $(CONSTRUCTION_SIDE)/$(PROJECT_NAME)/dist
 export CARGO_TARGET_DIR
 
 cargo-target-dir:
@@ -15,19 +16,17 @@ cargo-target-dir:
 
 install: install-local
 
-install-local: build setup-config
-	@mkdir -p "$(X_CLI_BIN_DIR)"
-	@tmp="$(X_CLI_BIN_DIR)/.$(BIN_NAME).tmp.$$$$"; \
-	trap 'rm -f "$$tmp"' EXIT HUP INT TERM; \
-	cp "$(CARGO_TARGET_DIR)/release/$(BIN_NAME)" "$$tmp"; \
-	chmod 0755 "$$tmp"; \
-	mv -f "$$tmp" "$(X_CLI_BIN_DIR)/$(BIN_NAME)"; \
-	trap - EXIT HUP INT TERM; \
-	printf "Installed %s\n" "$(X_CLI_BIN_DIR)/$(BIN_NAME)"
+install-local: package-release
+	GTD_CONFIG="$(GTD_CONFIG_FILE)" sh scripts/install.sh --archive "$(DIST_DIR)/gtd-macos-aarch64.tar.gz" --dir "$(X_CLI_HOME)" --no-path-update
 	@$(MAKE) setup-path
 
+package-release: build
+	mkdir -p "$(DIST_DIR)"
+	tar -czf "$(DIST_DIR)/gtd-macos-aarch64.tar.gz" -C "$(CARGO_TARGET_DIR)/release" gtd -C "$(CURDIR)" config.example.toml
+	cd "$(DIST_DIR)" && shasum -a 256 gtd-macos-aarch64.tar.gz > gtd-macos-aarch64.tar.gz.sha256
+
 setup-config:
-	@mkdir -p "$(GTD_CONFIG_DIR)"
+	@mkdir -p "$$(dirname "$(GTD_CONFIG_FILE)")"
 	@if [ ! -f "$(GTD_CONFIG_FILE)" ]; then \
 		cp config.example.toml "$(GTD_CONFIG_FILE)"; \
 		printf "Created %s with the classic theme\n" "$(GTD_CONFIG_FILE)"; \
@@ -64,7 +63,7 @@ setup-path:
 	echo 'Reload your shell or run: export PATH="$(X_CLI_BIN_DIR):$$PATH"'
 
 build: cargo-target-dir
-	cargo build --release
+	cargo build --release --locked
 
 test: cargo-target-dir
 	cargo test

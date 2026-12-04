@@ -240,7 +240,33 @@ pub(crate) fn config_path() -> Option<PathBuf> {
     if let Some(root) = std::env::var_os("XDG_CONFIG_HOME").filter(|path| !path.is_empty()) {
         return Some(PathBuf::from(root).join("gtd/config.toml"));
     }
-    std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".toolbelt/gtd/config.toml"))
+    app_home().map(|home| home.join("config.toml"))
+}
+
+pub(crate) fn app_home() -> Option<PathBuf> {
+    if let Some(home) = std::env::var_os("GTD_HOME").filter(|home| !home.is_empty()) {
+        return Some(home.into());
+    }
+    let user = PathBuf::from(std::env::var_os("HOME")?);
+    let public = user.join(".gtd");
+    let toolbelt = user.join(".toolbelt/gtd");
+    if let Ok(executable) = std::env::current_exe().and_then(|path| path.canonicalize())
+        && let Some(bin) = executable.parent().filter(|dir| dir.ends_with("bin"))
+        && let Some(root) = bin.parent()
+        && (root == public
+            || root == toolbelt
+            || root
+                .join(".gtd-install")
+                .symlink_metadata()
+                .is_ok_and(|metadata| metadata.is_file()))
+    {
+        return Some(root.to_path_buf());
+    }
+    if toolbelt.join("config.toml").is_file() {
+        Some(toolbelt)
+    } else {
+        Some(public)
+    }
 }
 
 fn parse_color(name: &str) -> Result<Color> {
