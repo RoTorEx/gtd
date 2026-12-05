@@ -31,7 +31,14 @@ const TOAST_DURATION: Duration = Duration::from_secs(2);
 
 #[derive(Parser)]
 #[command(name = "gtd", version, about = "Review Todoist tasks and their age")]
+#[command(
+    disable_help_flag = true,
+    arg(clap::Arg::new("help").long("help").global(true).action(clap::ArgAction::Help).help("Print help"))
+)]
 struct Args {
+    /// Show diagnostic context on stderr.
+    #[arg(short = 'v', long, global = true)]
+    verbose: bool,
     /// Show only tasks from this project
     #[arg(short, long)]
     project: Option<String>,
@@ -593,6 +600,11 @@ async fn main() -> Result<()> {
     result
 }
 async fn run(args: Args) -> Result<()> {
+    if args.verbose
+        && let Some(path) = theme::config_path()
+    {
+        eprintln!("GTD configuration: {}", path.display());
+    }
     usage::event(
         "command_selected",
         "started",
