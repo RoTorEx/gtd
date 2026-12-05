@@ -4,6 +4,8 @@ Tracks real product and release progress.
 
 ## [Unreleased]
 
+## [0.2.18] - 2026-12-05
+
 - Add a verified public installer and marked homes while retaining existing Toolbelt and theme overrides.
 - Pin the stable update, verify its version and active theme configuration, and publish verified stable and prerelease assets.
 
