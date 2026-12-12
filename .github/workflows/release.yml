@@ -108,3 +108,4 @@ jobs:
           (cd "$downloaded" && sha256sum --check gtd-macos-*.tar.gz.sha256)
           cmp release-assets/gtd-install.sh "$downloaded/gtd-install.sh"
           test "$(latest_tag)" = "$expected_latest"
+

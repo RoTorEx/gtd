@@ -21,3 +21,4 @@ jobs:
         run: |
           make check CARGO_TARGET_DIR="$RUNNER_TEMP/gtd-target"
           make build CARGO_TARGET_DIR="$RUNNER_TEMP/gtd-target"
+
